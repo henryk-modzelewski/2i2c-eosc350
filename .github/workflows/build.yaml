@@ -4,6 +4,12 @@ on:
   push:
     branches:
       - main
+  # Weekly rebuild to pick up package/security updates (cron is in UTC):
+  # Sunday 09:17 UTC (a day aftr base build)
+  schedule:
+    - cron: "17 9 * * 0"
+  # Adds a "Run workflow" button on the Actions tab
+  workflow_dispatch:
 
 jobs:
   build-and-push:
@@ -23,6 +29,10 @@ jobs:
     - name: Checkout files in repo
       uses: actions/checkout@main
 
+    # Date-stamped tag, so a scheduled rebuild (same commit SHA) gets its own tag
+    - name: Compute date tag
+      run: echo "DATE_TAG=$(date -u +%Y%m%d)-${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+
     - name: Build and push the image to quay.io
       uses: jupyterhub/repo2docker-action@master
       with:
@@ -30,8 +40,7 @@ jobs:
         DOCKER_USERNAME: ${{ secrets.QUAY_USERNAME }}
         DOCKER_PASSWORD: ${{ secrets.QUAY_PASSWORD }}
         DOCKER_REGISTRY: "quay.io"
-        # Disable pushing a 'latest' tag, as this often just causes confusion
-        LATEST_TAG_OFF: false
+        # 'latest' is pushed whenever LATEST_TAG_OFF is absent; ANY value (even "false") disables it
         # Put repo contents in /srv/repo, rather than the default (/home/jovyan). The home directory
         # is mounted over by persistent storage when we are using the built image in a JupyterHub, and
         # so all contents put in /home/jovyan are lost. This particularly prevents any 'start' script from
@@ -40,6 +49,7 @@ jobs:
         #
         # Uncomment and modify the following line with your image name, otherwise no push will happen
         IMAGE_NAME: "henrykmodzelewski/2i2c-eosc350"
+        ADDITIONAL_TAG: ${{ env.DATE_TAG }}
         REPO2DOCKER_EXTRA_ARGS: --Repo2Docker.base_image=quay.io/henrykmodzelewski/2i2c-base
 
     # Lets us monitor disks getting full as images get bigger over time
